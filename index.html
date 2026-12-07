@@ -328,9 +328,9 @@ vec3 liv(vec3 p0,vec3 n){
 const PAINT=new THREE.MeshPhysicalMaterial({vertexColors:true,metalness:.3,roughness:.32,clearcoat:1,clearcoatRoughness:.05,envMapIntensity:1.1,side:THREE.DoubleSide});
 const segOf=(x,y,z)=>{const az=Math.abs(z);
  if(x>2.2)return'fw'; if(x<-2.35)return'rw';
- if(x>1.0&&az>.28&&y<.62)return'suspF'; if(x<-1.7&&az>.3&&y<.75)return'suspR';
+ if(x>1.0&&az>.28&&y<.62)return'drop'; if(x<-1.7&&az>.3&&y<.75)return'drop';
  if(y<.2)return'floor'; if(y>.84&&az<.5)return'halo'; return'mono'};
-const DEF={fw:[[2.4,-.1,0],'Front wing',.2],rw:[[-2.3,.9,0],'Rear wing · DRS',.2],suspF:[[1.1,-.8,0],'Front suspension',.15],suspR:[[-1.2,-.8,0],'Rear suspension',.15],floor:[[0,-1.4,0],'Floor',0],halo:[[0,2.5,0],'Halo & airbox',.05],mono:[[0,.2,0],'Monocoque & sidepods',.1]};
+const DEF={fw:[[2.4,-.1,0],'Front wing',.2],rw:[[-2.3,.9,0],'Rear wing · DRS',.2],floor:[[0,-1.4,0],'Floor',0],halo:[[0,2.5,0],'Halo & airbox',.05],mono:[[0,.2,0],'Monocoque & sidepods',.1]};
 const lin=h=>new THREE.Color(h).convertSRGBToLinear();const NAVY_C=lin(0x0a1a66),CARB_C=lin(0x15171c),RED_C=lin(0xc8102e),YEL_C=lin(0xf2b705);
 function paintCol(seg,x,y,z,nx,ny,nz){
  const az=Math.abs(z);
@@ -348,7 +348,7 @@ function paintCol(seg,x,y,z,nx,ny,nz){
  if(seg==='rw'&&y>1.0&&az<.72)return RED_C;
  if(seg==='rw'&&y<.7)return CARB_C;
  return NAVY_C}
-const acc={};Object.keys(DEF).forEach(k=>acc[k]=[]);
+const acc={drop:[]};Object.keys(DEF).forEach(k=>acc[k]=[]);
 function feed(src,force){const{P,N,I}=src;
  for(let t=0;t<I.length;t+=3){const v=[I[t],I[t+1],I[t+2]];
   const cx=-(P[v[0]*3]+P[v[1]*3]+P[v[2]*3])/3,cy=(P[v[0]*3+1]+P[v[1]*3+1]+P[v[2]*3+1])/3,cz=-(P[v[0]*3+2]+P[v[1]*3+2]+P[v[2]*3+2])/3;
@@ -385,6 +385,27 @@ for(let i=2;i<6;i++){
  for(let t=0;t<n;t++){const k=I[t],x=-P[k*3]-c[0],y=P[k*3+1]-c[1],z=-P[k*3+2]-c[2];pos[t*3]=x;pos[t*3+1]=y;pos[t*3+2]=z;nor[t*3]=-N[k*3]/127;nor[t*3+1]=N[k*3+1]/127;nor[t*3+2]=-N[k*3+2]/127;
   const r=Math.hypot(x,y)/R;const rim=r<.6,blue=r>.5&&r<.58;col[t*3]=blue?.01:rim?.12:.025;col[t*3+1]=blue?.05:rim?.125:.025;col[t*3+2]=blue?.5:rim?.14:.028}
  const g=mk(nm,c,[0,0,c[2]>0?2.4:-2.4],{label:nm==='wFR'?'Wheel ×4':null,d:0});addGeo(g,pos,nor,col,TYRE)}
+
+
+/* clean procedural suspension (the CAD arms are fused to the body and cut raggedly) */
+{
+ const SM=new THREE.MeshStandardMaterial({color:0x1a1c22,metalness:.7,roughness:.35}),SR=new THREE.MeshStandardMaterial({color:0xb80d26,metalness:.4,roughness:.35}),SW=new THREE.MeshStandardMaterial({color:0x9aa0a8,metalness:.9,roughness:.3});
+ const rodG=(a,b,rad)=>{const A=new V3(...a),Bv=new V3(...b),d=Bv.clone().sub(A),len=d.length();const g=new THREE.CylinderGeometry(rad,rad,len,10);g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0,1,0),d.clone().normalize())));const m=A.clone().add(Bv).multiplyScalar(.5);g.translate(m.x,m.y,m.z);return g};
+ [['suspF','wFR',[1.1,-.8,0],'Front suspension'],['suspR','wRR',[-1.2,-.8,0],'Rear suspension']].forEach(([nm,wn,off,lab])=>{
+  const w=parts[wn].userData.home,wx=w.x,wy=w.y,dir=-Math.sign(wx),c=[wx,.45,0];
+  const g=mk(nm,c,off,{label:lab,d:.15});
+  const add2=(geo,m)=>{geo.translate(-c[0],-c[1],-c[2]);const me=new THREE.Mesh(geo,m);me.castShadow=true;g.add(me);if(!g.userData.mats.includes(m))g.userData.mats.push(m)};
+  [-1,1].forEach(sd=>{
+   const hub=[wx,wy,sd*.8];
+   [[wx+dir*1.0,.62],[wx+dir*.4,.62]].forEach(([x,y])=>add2(rodG([x,y,sd*.2],[wx,wy+.16,sd*.78],.03),SM));
+   [[wx+dir*1.0,.3],[wx+dir*.4,.3]].forEach(([x,y])=>add2(rodG([x,y,sd*.2],[wx,wy-.14,sd*.78],.03),SM));
+   add2(rodG([wx+dir*.45,.78,sd*.16],[wx,wy+.2,sd*.74],.035),SR);
+   add2(rodG([wx+dir*.2,.36,sd*.18],[wx+dir*.1,wy,sd*.78],.022),SM);
+   add2(rodG([wx,wy-.18,sd*.8],[wx,wy+.2,sd*.8],.06),SW);
+   const j=new THREE.SphereGeometry(.05,12,10);j.translate(wx,wy+.16,sd*.78);add2(j,SW);
+  });
+ });
+}
 
 /* explode centres */
 plist.forEach(g=>{g.userData.cx=g.userData.home.clone().add(g.userData.off)});
