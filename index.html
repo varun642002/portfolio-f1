@@ -349,12 +349,30 @@ function paintCol(seg,x,y,z,nx,ny,nz){
  if(seg==='rw'&&y<.7)return CARB_C;
  return NAVY_C}
 const acc={drop:[]};Object.keys(DEF).forEach(k=>acc[k]=[]);
-function feed(src,force){const{P,N,I}=src;
- for(let t=0;t<I.length;t+=3){const v=[I[t],I[t+1],I[t+2]];
-  const cx=-(P[v[0]*3]+P[v[1]*3]+P[v[2]*3])/3,cy=(P[v[0]*3+1]+P[v[1]*3+1]+P[v[2]*3+1])/3,cz=-(P[v[0]*3+2]+P[v[1]*3+2]+P[v[2]*3+2])/3;
-  const sg=force||segOf(cx,cy,cz);
-  v.forEach(i=>acc[sg].push(-P[i*3],P[i*3+1],-P[i*3+2],-N[i*3]/127,N[i*3+1]/127,-N[i*3+2]/127))}}
-feed(rd(0));feed(rd(1),'rw');
+
+function clipTris(T,ax,val){
+ const lo=[],hi=[],put=(dst,V)=>{for(const v of V)for(let q=0;q<6;q++)dst.push(v[q])};
+ for(let i=0;i<T.length;i+=18){
+  const V=[T.slice(i,i+6),T.slice(i+6,i+12),T.slice(i+12,i+18)],d=V.map(v=>v[ax]-val);
+  if(d[0]>=0&&d[1]>=0&&d[2]>=0){put(hi,V);continue}
+  if(d[0]<=0&&d[1]<=0&&d[2]<=0){put(lo,V);continue}
+  for(const [sg,dst] of [[1,hi],[-1,lo]]){
+   const pl=[];for(let k=0;k<3;k++){const A=V[k],Bv=V[(k+1)%3],da=d[k]*sg,db=d[(k+1)%3]*sg;
+    if(da>=0)pl.push(A);
+    if((da>0&&db<0)||(da<0&&db>0)){const t=da/(da-db);pl.push(Array.from(A,(x,q)=>x+(Bv[q]-x)*t))}}
+   for(let k=1;k+1<pl.length;k++)put(dst,[pl[0],pl[k],pl[k+1]])}}
+ return{lo,hi}}
+{
+ const body=[];{const{P,N,I}=rd(0);for(let t=0;t<I.length;t++){const i=I[t];body.push(-P[i*3],P[i*3+1],-P[i*3+2],-N[i*3]/127,N[i*3+1]/127,-N[i*3+2]/127)}}
+ let c1=clipTris(body,0,2.2);acc.fw=c1.hi;
+ let c2=clipTris(c1.lo,0,-2.35);acc.rw=c2.lo;
+ const keep=[],T=c2.hi;
+ for(let i=0;i<T.length;i+=18){const cx=(T[i]+T[i+6]+T[i+12])/3,cy=(T[i+1]+T[i+7]+T[i+13])/3,az=Math.abs(T[i+2]+T[i+8]+T[i+14])/3;
+  if((cx>1&&az>.28&&cy<.62)||(cx<-1.7&&az>.3&&cy<.75))continue;for(let q=0;q<18;q++)keep.push(T[i+q])}
+ let c3=clipTris(keep,1,.2);acc.floor=c3.lo;
+ let c4=clipTris(c3.hi,1,.84);acc.halo=c4.hi;acc.mono=c4.lo;
+ const{P,N,I}=rd(1);for(let t=0;t<I.length;t++){const i=I[t];acc.rw.push(-P[i*3],P[i*3+1],-P[i*3+2],-N[i*3]/127,N[i*3+1]/127,-N[i*3+2]/127)}
+}
 function mk(name,c,off,o={}){
  const g=new THREE.Group();g.position.set(...c);
  g.userData={name,home:new V3(...c),off:new V3(...off),d:o.d||0,label:o.label,idx:plist.length,fw:0,mats:[]};
@@ -570,7 +588,7 @@ function frame(now){
  for(const g of plist){
   const u=g.userData,tw=fl.includes(u.name)?wa:0;
   u.fw+=(tw-u.fw)*.14;
-  for(const mm of u.mats)mm.emissive.setRGB(u.fw*.16,u.fw*.01,u.fw*.015);
+  for(const mm of u.mats)mm.emissive.setRGB(u.fw*.07,u.fw*.004,u.fw*.008);
  }
  if(fl.length&&wa>.02){glow.position.copy(parts[fl[0]].position);glow.material.opacity=wa*(.12+.04*Math.sin(t*3));glow.scale.setScalar(fl.length>1?5:3.4)}else glow.material.opacity=0;
  // camera
